@@ -25,3 +25,19 @@ def test_failure_report(tmp_path):
     report = json.loads(next(tmp_path.rglob("report.json")).read_text())
     assert report["status"] == "failed"
     assert "Missing CSV" in report["error"]
+
+
+def test_database_error_redacts_parameters(tmp_path, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    def failed_load(engine, tables):
+        raise OperationalError("INSERT", {"email": "private@example.com"}, Exception("secret"))
+
+    monkeypatch.setattr("retailpulse.pipeline.load", failed_load)
+    generate(tmp_path)
+    with pytest.raises(RuntimeError, match="OperationalError"):
+        run(tmp_path, tmp_path, object())
+    report = next(tmp_path.rglob("report.json")).read_text()
+    assert "private@example.com" not in report
+    assert "secret" not in report
+    assert json.loads(report)["status"] == "failed"

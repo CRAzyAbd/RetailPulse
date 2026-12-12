@@ -68,3 +68,16 @@ to see why unit volume and dollar sales can rank products differently. In 06
 the subquery changes the grain from a line to a basket. In 10, LAG reads the
 prior calendar month. A blank change means no comparison is defined. Next,
 test that independent aggregates agree with one another.
+
+## 9. Test strategy
+
+Run `python -m pytest -q tests/unit` offline after installation.
+`python -m pytest -q tests/integration` needs local Docker and pulls the
+Postgres image if absent. Each integration test creates a new container, chooses
+a random password and host port, and stops that container on exit. No application
+database URL is used. `python -m pytest -q` runs both groups.
+
+Read `test_end_to_end.py` for reconciliation: compute revenue from the clean
+CSVs in Python, compare all ten query outputs with the saved examples, and check
+that cancelled sales do not fill a missing month. The next step is a persistent
+local development database.
