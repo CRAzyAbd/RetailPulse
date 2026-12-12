@@ -1,0 +1,55 @@
+name: Daily retail batch
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sales.yml
+      - src/**
+      - sql/**
+      - scripts/**
+      - docker-compose.yml
+      - requirements.txt
+      - pyproject.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-retail
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Load synthetic sales and export PostgreSQL reports
+        run: ./scripts/demo.sh
+      - name: Reconcile first load and retry
+        run: |
+          .venv/bin/python scripts/verify_demo.py
+          .venv/bin/python -m retailpulse
+          .venv/bin/python scripts/verify_demo.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retail-analytics-${{ github.run_id }}
+          path: |
+            data/processed/analytics-*/*.csv
+            data/processed/*/report.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Report failure
+        if: failure()
+        run: echo "::error::Retail batch failed. Inspect the first failed step before using today's exports."
+      - if: always()
+        run: docker compose down

@@ -35,7 +35,7 @@ Check `python3 --version` and `docker compose version`. Internet access is neede
 for the initial Python packages and Docker image.
 
 ```bash
-git clone --branch feature/retailpulse-pipeline https://github.com/CRAzyAbd/RetailPulse.git
+git clone https://github.com/CRAzyAbd/RetailPulse.git
 cd RetailPulse
 ./scripts/demo.sh
 ```
@@ -49,7 +49,7 @@ generates a private random password in .env and creates sample CSVs if absent.
 It waits for PostgreSQL, runs the pipeline and exports all ten queries.
 A second invocation reuses the existing database and inputs. It does not sync
 files with GitHub. In an existing clean Git checkout, use `git fetch origin`,
-`git switch feature/retailpulse-pipeline` and `git pull --ff-only` to follow updates.
+`git switch main` and `git pull --ff-only` to follow updates.
 
 ## Architecture
 
