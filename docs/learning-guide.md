@@ -9,3 +9,11 @@ Read `src/retailpulse/config.py` and `.env.example`. The environment keeps passw
 out of Git. SQLAlchemy builds a URL from separate fields so special characters in a
 password cannot change the host. Install with `python -m pip install -e .` and verify
 with `python -m pytest tests/unit/test_config.py`. The next step is to define the inputs.
+
+## 2. Reproducible data
+
+Run `python -m retailpulse.sample` once in a fresh checkout. Inspect
+`head data/sample/order_items.csv` alongside [the contract](data-dictionary.md).
+The local random generator makes bugs repeatable. Exclusive writes protect existing
+files. `python -m pytest tests/unit/test_sample.py` compares two copies byte for
+byte. The next step is to protect the inputs before parsing.

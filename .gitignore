@@ -41,3 +41,4 @@ data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 *.egg-info/
+data/sample/
