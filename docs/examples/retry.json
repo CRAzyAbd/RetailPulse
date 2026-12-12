@@ -1,0 +1,40 @@
+{
+  "run_id": "20261212T195400Z-0335ee1f",
+  "started": "2026-12-12T19:54:00.783310+00:00",
+  "tables": {
+    "customers": {
+      "read": 1002,
+      "valid": 1000,
+      "rejected": 2,
+      "duplicates": 1,
+      "loaded": 0,
+      "unchanged": 1000
+    },
+    "products": {
+      "read": 201,
+      "valid": 200,
+      "rejected": 1,
+      "duplicates": 0,
+      "loaded": 0,
+      "unchanged": 200
+    },
+    "orders": {
+      "read": 10003,
+      "valid": 10000,
+      "rejected": 3,
+      "duplicates": 0,
+      "loaded": 0,
+      "unchanged": 10000
+    },
+    "order_items": {
+      "read": 29813,
+      "valid": 29808,
+      "rejected": 5,
+      "duplicates": 1,
+      "loaded": 0,
+      "unchanged": 29808
+    }
+  },
+  "status": "committed",
+  "finished": "2026-12-12T19:54:02.406384+00:00"
+}

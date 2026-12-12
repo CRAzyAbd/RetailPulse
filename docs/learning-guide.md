@@ -90,3 +90,10 @@ PostgreSQL on loopback. Inspect `docker compose ps`. Run `docker compose down`
 and `docker compose up -d --wait`, then rerun the pipeline. Zero new rows
 illustrate how a named volume survives container replacement. Keep the same
 password for that volume. The next step documents setup and operating limits.
+
+## 11. Explain the project
+
+Follow the [interview walkthrough](engineering-notes.md) using the sample
+exports and run reports. Practice explaining the difference between a rejected
+duplicate in one file and an unchanged record on retry. Review the assumptions
+in the README before using another dataset. The final check is a fresh clone.
