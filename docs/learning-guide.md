@@ -41,3 +41,11 @@ Primary keys identify records and foreign keys protect relationships even when
 Python is bypassed. After the demo runs, inspect constraints with
 `docker compose exec db psql -U retailpulse -d retailpulse -c '\d order_items'`.
 Next, insert the parents before their children in a single transaction.
+
+## 6. Transactions
+
+`database.load` uses `engine.begin()` to commit on success or roll back on
+error. This is what makes a retry safe even if processing stops after parent
+inserts. Run `python -m pytest tests/integration/test_load.py` with Docker running.
+The fixture starts a disposable local database and checks that the extra customer
+disappears after a late conflict. Next, connect these stages to the command line.

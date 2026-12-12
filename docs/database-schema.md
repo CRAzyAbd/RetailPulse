@@ -97,3 +97,13 @@ Monetary amounts use NUMERIC(12,2). Product price is a catalog reference, while
 line price captures the sale after discounts. Keep historical totals independent
 of catalog prices. Foreign keys prevent orphan rows. Separate indexes support
 joins by customer, order and product and filtering by order date.
+
+## Loading policy
+
+Use a dedicated empty database on first run. The loader creates absent objects,
+without migrating existing definitions. It takes a PostgreSQL transaction-level
+advisory lock to serialize cooperating runs. It compares up to 1,000 incoming
+keys at a time using SQLAlchemy Core. New rows are appended, exact matches are
+skipped and conflicting values or a changed set of lines for a stored order
+abort the entire transaction. Omitted orders remain in the database. This assumes
+immutable snapshots with stable identifiers. Corrections need separate review.
