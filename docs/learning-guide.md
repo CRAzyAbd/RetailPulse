@@ -58,3 +58,13 @@ suffix. Inspect the clean and rejected CSVs and report.json. Read equals valid
 plus rejected. For a committed batch, valid equals loaded plus unchanged.
 Run `python -m retailpulse` twice against the demo database to check that the
 second load reports zero inserts. Next, query committed sales.
+
+## 8. Analytics
+
+Run `python -m retailpulse.analytics`. Compare its CSVs with [the reference
+exports](examples) on a fresh sample load. Each [SQL file](../sql/analytics)
+includes its business question, method and output columns. Compare 03 with 04
+to see why unit volume and dollar sales can rank products differently. In 06
+the subquery changes the grain from a line to a basket. In 10, LAG reads the
+prior calendar month. A blank change means no comparison is defined. Next,
+test that independent aggregates agree with one another.
