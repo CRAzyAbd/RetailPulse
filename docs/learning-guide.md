@@ -97,3 +97,28 @@ Follow the [interview walkthrough](engineering-notes.md) using the sample
 exports and run reports. Practice explaining the difference between a rejected
 duplicate in one file and an unchanged record on retry. Review the assumptions
 in the README before using another dataset. The final check is a fresh clone.
+
+## 12. Reproduce and verify
+
+In a new clone with an empty Compose volume, run the README quick start,
+then run the following commands from the repository root.
+
+```bash
+source .venv/bin/activate
+python -m pip check
+python scripts/verify_demo.py
+python -m retailpulse
+python scripts/verify_demo.py
+python -m pytest -q
+git status --short
+```
+
+The verifier compares the latest local report to the expected initial or
+repeat counts, checks snapshot bytes against the sample and compares the latest
+analytics export to ten reference files. It reads local files only. Run the
+export again after database changes. This check targets the unmodified demo.
+
+The clean-clone check on Linux, Python 3.12 and PostgreSQL 16 passed 37 tests.
+The first load added 41,008 records. The second added zero. All SQL outputs
+matched, and Git reported no local changes. macOS uses the same Bash script
+and Docker image, but was not directly tested.

@@ -73,6 +73,10 @@ The loader compares source keys and values before inserting. An identical row
 is skipped. A changed stored record or line set aborts the transaction.
 Missing records are never deleted. See [the table definitions](sql/schema.sql).
 
+To verify the demo locally, run `.venv/bin/python scripts/verify_demo.py`.
+This checks the latest saved counts, raw copies and exports without changing the database.
+See [the reproducibility checklist](docs/learning-guide.md#12-reproduce-and-verify).
+
 ## Run individual steps
 
 Run all commands from the repository root. For a manual installation on a
@@ -124,7 +128,7 @@ POSTGRES_PORT before startup. Keep the same Compose project name between runs.
 Duplicate counts overlap rejections. Compare the [first load](docs/examples/first-load.json)
 with the [retry](docs/examples/retry.json). The first inserted 41,008 records,
 the retry inserted zero. Inspect the logged run folder for report.json and
-the four *_rejected.csv files with source record numbers and reasons. A
+the four `*_rejected.csv` files with source record numbers and reasons. A
 failed run returns a nonzero exit code. Raw and processed folders may contain
 contact data. Keep them private, and treat untrusted CSV cells as text when
 opening in spreadsheet software.
@@ -178,7 +182,7 @@ src/retailpulse/    configuration, sample generator, CSV ingestion, conversion,
                    validation, transactional loading, pipeline and SQL exporter
 sql/               schema.sql and analytics/*.sql
 tests/             unit/ and integration/
-scripts/           local demo setup
+scripts/           local demo setup and verification
 docs/              architecture, schema, data dictionary, examples and labs
 data/              generated locally and ignored by Git
   sample/          four deterministic CSV files
