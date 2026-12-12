@@ -49,3 +49,12 @@ error. This is what makes a retry safe even if processing stops after parent
 inserts. Run `python -m pytest tests/integration/test_load.py` with Docker running.
 The fixture starts a disposable local database and checks that the extra customer
 disappears after a late conflict. Next, connect these stages to the command line.
+
+## 7. Pipeline and audit trail
+
+Trace `__main__.py` into `pipeline.run`. Try `python -m retailpulse --validate-only`
+and open the logged output directory. Each run has a UTC timestamp and random
+suffix. Inspect the clean and rejected CSVs and report.json. Read equals valid
+plus rejected. For a committed batch, valid equals loaded plus unchanged.
+Run `python -m retailpulse` twice against the demo database to check that the
+second load reports zero inserts. Next, query committed sales.
