@@ -1,4 +1,5 @@
 """Export SQL results from one consistent, read-only database snapshot."""
+
 import csv
 import logging
 from pathlib import Path
@@ -32,8 +33,12 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     folder = Path("data/processed") / f"analytics-{uuid4().hex[:8]}"
     try:
-        export(create_engine(database_url(), hide_parameters=True,
-                             connect_args={"connect_timeout": 5}), folder)
+        export(
+            create_engine(
+                database_url(), hide_parameters=True, connect_args={"connect_timeout": 5}
+            ),
+            folder,
+        )
     except (OSError, ValueError, SQLAlchemyError) as exc:
         logging.error("Export failed (%s). Check database, settings and SQL.", type(exc).__name__)
         raise SystemExit(1)

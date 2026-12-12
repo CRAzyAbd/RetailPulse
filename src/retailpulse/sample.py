@@ -1,4 +1,5 @@
 """Generate a repeatable, entirely fictional two-year retail dataset."""
+
 import csv
 import logging
 from datetime import date, timedelta
@@ -9,16 +10,18 @@ from random import Random
 from .contract import COLUMNS
 
 CATALOG = [
-    ("Home", "Lamp"), ("Kitchen", "Mug"), ("Travel", "Backpack"),
-    ("Office", "Notebook"), ("Sports", "Water Bottle"),
+    ("Home", "Lamp"),
+    ("Kitchen", "Mug"),
+    ("Travel", "Backpack"),
+    ("Office", "Notebook"),
+    ("Sports", "Water Bottle"),
 ]
 
 
 def generate(folder: Path) -> None:
     rng = Random(42)
     customers = [
-        (i, f" Shopper   {i} ", f"USER{i}@example.com", "2023-12-01")
-        for i in range(1, 1001)
+        (i, f" Shopper   {i} ", f"USER{i}@example.com", "2023-12-01") for i in range(1, 1001)
     ]
     products = []
     for i in range(1, 201):
@@ -40,16 +43,22 @@ def generate(folder: Path) -> None:
     # Isolate failures from baseline sales so expected totals are testable.
     customers.extend([customers[0], (1001, "", "missing@example.com", "2024-01-01")])
     products.append((201, "Broken", "Home", "-5.00"))
-    orders.extend([
-        (10001, 1, "2025-02-30", "completed"),
-        (10002, 9999, "2025-02-01", "completed"),
-        (10003, 1, "2025-02-02", "completed"),
-    ])
-    items.extend([
-        items[0], (50001, 99999, 1, 1, "5.00"),
-        (50002, 10003, 1, -1, "5.00"), (50003, 10003, 201, 1, "1.00"),
-        (50004, 10003, 2, 1, "3.00"),
-    ])
+    orders.extend(
+        [
+            (10001, 1, "2025-02-30", "completed"),
+            (10002, 9999, "2025-02-01", "completed"),
+            (10003, 1, "2025-02-02", "completed"),
+        ]
+    )
+    items.extend(
+        [
+            items[0],
+            (50001, 99999, 1, 1, "5.00"),
+            (50002, 10003, 1, -1, "5.00"),
+            (50003, 10003, 201, 1, "1.00"),
+            (50004, 10003, 2, 1, "3.00"),
+        ]
+    )
 
     folder.mkdir(parents=True, exist_ok=True)
     for table, rows in zip(COLUMNS, (customers, products, orders, items), strict=True):

@@ -4,19 +4,31 @@ from decimal import Decimal
 import pandas as pd
 import pytest
 
-from retailpulse.ingestion import ingest
+from retailpulse.ingestion import read_snapshot, snapshot_files
 from retailpulse.sample import generate
 from retailpulse.transformation import convert
 from retailpulse.validation import check_table, validate
 
 
-@pytest.mark.parametrize("field,value", [
-    ("order_date", "2025-02-29"), ("order_date", "20240101"),
-    ("email", "no-at"), ("customer_name", " "), ("order_status", "unknown"),
-    ("quantity", "0"), ("quantity", "-1"), ("quantity", "3.5"),
-    ("quantity", str(2**31)), ("order_id", str(2**63)), ("unit_price", "NaN"),
-    ("unit_price", "0.001"), ("unit_price", "-1"), ("unit_price", "1e6"),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("order_date", "2025-02-29"),
+        ("order_date", "20240101"),
+        ("email", "no-at"),
+        ("customer_name", " "),
+        ("order_status", "unknown"),
+        ("quantity", "0"),
+        ("quantity", "-1"),
+        ("quantity", "3.5"),
+        ("quantity", str(2**31)),
+        ("order_id", str(2**63)),
+        ("unit_price", "NaN"),
+        ("unit_price", "0.001"),
+        ("unit_price", "-1"),
+        ("unit_price", "1e6"),
+    ],
+)
 def test_invalid(field, value):
     with pytest.raises(ValueError):
         convert(field, value)
@@ -40,7 +52,8 @@ def test_conflicting_ids_reject_both():
 
 def test_batch_reconciliation(tmp_path):
     generate(tmp_path)
-    batch = ingest(tmp_path, tmp_path / "raw")
+    snapshot_files(tmp_path, tmp_path / "raw", delta=False)
+    batch = read_snapshot(tmp_path / "raw")
     tables = validate(batch)
     assert [len(t.rows) for t in tables.values()] == [1000, 200, 10000, 29808]
     assert sum(t.duplicates for t in tables.values()) == 2

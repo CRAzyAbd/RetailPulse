@@ -1,4 +1,5 @@
 """Validate a self-contained batch. Keep source record numbers for auditing."""
+
 from collections import defaultdict
 from dataclasses import dataclass, field
 

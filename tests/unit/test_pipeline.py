@@ -30,7 +30,7 @@ def test_failure_report(tmp_path):
 def test_database_error_redacts_parameters(tmp_path, monkeypatch):
     from sqlalchemy.exc import OperationalError
 
-    def failed_load(engine, tables):
+    def failed_load(engine, tables, **kwargs):
         raise OperationalError("INSERT", {"email": "private@example.com"}, Exception("secret"))
 
     monkeypatch.setattr("retailpulse.pipeline.load", failed_load)

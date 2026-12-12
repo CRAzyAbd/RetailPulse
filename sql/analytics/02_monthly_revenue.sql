@@ -3,6 +3,6 @@
 -- Output: month, revenue
 SELECT date_trunc('month', o.order_date)::date AS month,
        SUM(i.quantity * i.unit_price) AS revenue
-FROM orders o JOIN order_items i USING (order_id)
+FROM current_orders o JOIN net_items i USING (order_id)
 WHERE o.order_status = 'completed'
 GROUP BY 1 ORDER BY 1;

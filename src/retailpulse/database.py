@@ -1,64 +1,101 @@
-"""Append immutable records in one PostgreSQL transaction."""
+"""Stream typed rows through PostgreSQL COPY and compare immutable business keys."""
+
+import json
+from collections.abc import Iterable
 from pathlib import Path
+from uuid import uuid4
 
-from sqlalchemy import Connection, Engine, MetaData, Table, select, text
+from sqlalchemy import Connection, Engine, text
 
-from .contract import COLUMNS
-from .validation import CheckedTable
-
-
-def batches(rows: list, size: int = 1000):
-    for start in range(0, len(rows), size):
-        yield rows[start:start + size]
+from .contract import DELTA_COLUMNS
+from .migrations import migrate
 
 
-def append_rows(conn: Connection, table: Table, records: list[dict]) -> int:
-    key = COLUMNS[table.name][0]
-    inserted = 0
-    for group in batches(records):
-        ids = [r[key] for r in group]
-        query = select(table).where(table.c[key].in_(ids))
-        existing = {r[key]: dict(r) for r in conn.execute(query).mappings()}
-        new = []
-        for row in group:
-            if row[key] not in existing:
-                new.append(row)
-            elif existing[row[key]] != row:
-                raise ValueError(f"Conflicting {table.name} record for {key}={row[key]}")
-        if new:
-            conn.execute(table.insert(), new)
-            inserted += len(new)
-    return inserted
+def stage(conn: Connection, name: str, rows: Iterable[dict]) -> int:
+    # All identifiers come from the fixed contract. Values travel over COPY.
+    fields = DELTA_COLUMNS[name]
+    columns = ", ".join(fields)
+    conn.exec_driver_sql(
+        f"CREATE TEMP TABLE stage_{name} ON COMMIT DROP AS "
+        f"SELECT {columns} FROM {name} WITH NO DATA"
+    )
+    total = 0
+    with conn.connection.driver_connection.cursor() as cursor:
+        with cursor.copy(f"COPY stage_{name} ({columns}) FROM STDIN") as stream:
+            for total, row in enumerate(rows, start=1):
+                stream.write_row(tuple(row[field] for field in fields))
+    if total:
+        duplicate = conn.exec_driver_sql(
+            f"SELECT {fields[0]} FROM stage_{name} GROUP BY 1 HAVING count(*) > 1 LIMIT 1"
+        ).scalar()
+        if duplicate is not None:
+            raise ValueError(f"Duplicate {fields[0]}={duplicate} in {name}")
+        conn.exec_driver_sql(f"CREATE UNIQUE INDEX ON stage_{name} ({fields[0]})")
+        conn.exec_driver_sql(f"ANALYZE stage_{name}")
+    return total
 
 
-def check_line_sets(conn: Connection, items: Table, records: list[dict]) -> None:
-    """A rerun must not silently add or omit lines on a saved order."""
-    incoming = {}
-    for row in records:
-        incoming.setdefault(row["order_id"], set()).add(row["order_item_id"])
-    for group in batches(list(incoming)):
-        query = select(items.c.order_id, items.c.order_item_id).where(
-            items.c.order_id.in_(group)
-        )
-        stored = {}
-        for order_id, line_id in conn.execute(query):
-            stored.setdefault(order_id, set()).add(line_id)
-        for order_id, lines in stored.items():
-            if lines != incoming[order_id]:
-                raise ValueError(f"Changed line set for order_id={order_id}")
+def append_rows(conn: Connection, name: str, run_id: str) -> int:
+    fields = DELTA_COLUMNS[name]
+    key = fields[0]
+    columns = ", ".join(fields)
+    changed = " OR ".join(f"s.{c} IS DISTINCT FROM t.{c}" for c in fields[1:])
+    conflict = conn.exec_driver_sql(
+        f"SELECT s.{key} FROM stage_{name} s JOIN {name} t USING ({key}) WHERE {changed} LIMIT 1"
+    ).scalar()
+    if conflict is not None:
+        raise ValueError(f"Conflicting {name} record for {key}={conflict}")
+    result = conn.execute(
+        text(f"""
+        INSERT INTO {name} ({columns}, source_run)
+        SELECT {columns}, :run_id FROM stage_{name} s
+        WHERE NOT EXISTS (SELECT FROM {name} t WHERE t.{key} = s.{key})
+    """),
+        {"run_id": run_id},
+    )
+    return result.rowcount
 
 
-def load(engine: Engine, tables: dict[str, CheckedTable]) -> dict[str, int]:
-    counts = {}
+def load(
+    engine: Engine,
+    rows: dict[str, Iterable[dict]],
+    *,
+    run_id: str | None = None,
+    hashes: dict | None = None,
+    delta: bool = False,
+) -> tuple[dict, dict]:
+    run_id = run_id or uuid4().hex
     with engine.begin() as conn:
-        # Serialize RetailPulse writers until commit, including first-time setup.
-        conn.execute(text("SELECT pg_advisory_xact_lock(748321)"))
-        conn.exec_driver_sql(Path("sql/schema.sql").read_text(encoding="utf-8"))
-        metadata = MetaData()
-        for name in COLUMNS:
-            table = Table(name, metadata, autoload_with=conn)
-            records = list(tables[name].rows.values())
-            if name == "order_items":
-                check_line_sets(conn, table, records)
-            counts[name] = append_rows(conn, table, records)
-    return counts
+        migrate(conn)
+        conn.execute(
+            text("""
+            INSERT INTO batch_runs(run_id, mode, file_hashes)
+            VALUES (:id, :mode, CAST(:hashes AS jsonb))
+        """),
+            {
+                "id": run_id,
+                "mode": "delta" if delta else "snapshot",
+                "hashes": json.dumps(hashes or {}),
+            },
+        )
+        totals = {}
+        for name in DELTA_COLUMNS:
+            count = stage(conn, name, rows.get(name, ()))
+            if name in rows:
+                totals[name] = count
+        if "orders" in rows or "order_items" in rows:
+            invalid = conn.exec_driver_sql(Path("sql/check_orders.sql").read_text()).scalar()
+            if invalid is not None:
+                raise ValueError(f"Changed line set or incomplete order_id={invalid}")
+        inserted = {name: append_rows(conn, name, run_id) for name in totals}
+        if "order_status_events" in rows or "refunds" in rows:
+            problem = conn.exec_driver_sql(Path("sql/check_history.sql").read_text()).first()
+            if problem:
+                raise ValueError(f"order_id={problem.order_id}: {problem.reason}")
+        conn.execute(
+            text("""
+            UPDATE batch_runs SET inserted = CAST(:counts AS jsonb) WHERE run_id = :id
+        """),
+            {"counts": json.dumps(inserted), "id": run_id},
+        )
+    return totals, inserted

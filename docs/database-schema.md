@@ -1,109 +1,55 @@
-
-# RetailPulse — Database Schema
-
-## 1. Overview
-
-This document describes the relational database design for RetailPulse.
-
-The initial database uses four primary entities:
-
-1. Customers
-2. Orders
-3. Products
-4. Order Items
-
-**Status:** Schema tested on PostgreSQL 16. See [schema.sql](../sql/schema.sql).
-
-## 2. Entity Relationship Diagram
+# PostgreSQL model
 
 ```mermaid
 erDiagram
     CUSTOMERS ||--o{ ORDERS : places
     ORDERS ||--|{ ORDER_ITEMS : contains
-    PRODUCTS ||--o{ ORDER_ITEMS : appears_in
-
-    CUSTOMERS {
-        bigint customer_id PK
-        text customer_name
-        text email
-        date created_at
-    }
-
-    ORDERS {
-        bigint order_id PK
-        bigint customer_id FK
-        date order_date
-        text order_status
-    }
-
-    PRODUCTS {
-        bigint product_id PK
-        text product_name
-        text category
-        numeric unit_price
-    }
-
-    ORDER_ITEMS {
-        bigint order_item_id PK
-        bigint order_id FK
-        bigint product_id FK
-        integer quantity
-        numeric unit_price
-    }
+    PRODUCTS ||--o{ ORDER_ITEMS : identifies
+    ORDERS ||--o{ ORDER_STATUS_EVENTS : changes
+    ORDER_ITEMS ||--o{ REFUNDS : returns
+    BATCH_RUNS ||--o{ ORDER_STATUS_EVENTS : loads
+    BATCH_RUNS ||--o{ REFUNDS : loads
 ```
 
-## 3. Table Responsibilities
+| Relation | Grain | Identifier |
+|---|---|---|
+| customers | One shopper | customer_id |
+| products | One catalog product | product_id |
+| orders | Original order header and initial status | order_id |
+| order_items | One line at the sold unit price | order_item_id |
+| order_status_events | One dated status change | event_id |
+| refunds | One return against a sold line | refund_id |
+| batch_runs | One committed delivery, including replays | run_id |
+| schema_migrations | One applied SQL file and checksum | version |
 
-### Customers
-Stores customer information and customer identifiers.
+Every ingested table also carries source_run, a reference to its original
+batch_runs entry. Records created before the history migration have null
+lineage. No artificial history is assigned to those records.
 
-### Orders
-Stores order information and links each order to a customer.
+## Analytical semantics
 
-### Products
-Stores product details, categories and reference prices.
+- **order_history** combines the initial state (event ID zero) with all changes.
+  Sort by event_date and event_id for a deterministic timeline.
+- **current_orders** resolves the latest change. Only completed orders contribute
+  to sales, purchase frequency and basket counts.
+- **net_items** subtracts refunded units at the original NUMERIC(12,2) line price.
+  Refunds restate the purchase month. A fully returned completed basket contributes
+  zero revenue and still counts as a purchase. A cancelled basket contributes
+  neither revenue nor a purchase.
+- Each customer can share an email. Each product can appear on several order lines.
+  Stable source IDs define identity. Changes to catalog attributes under an
+  existing ID require review.
 
-### Order Items
-Stores the products, quantities and transaction-time prices associated with each order.
+The [order check](../sql/check_orders.sql) enforces full baskets in addition to
+foreign keys. The [history check](../sql/check_history.sql) guards cumulative
+refunds and validates historical status. Both run inside the loader transaction.
 
-## 4. Data Integrity Rules
+## Schema changes
 
-The proposed schema enforces:
-
-- Unique primary keys.
-- Valid foreign key relationships.
-- Positive order quantities.
-- Non-negative monetary values.
-- Required identifiers and order dates.
-- Appropriate nullability constraints.
-
-Email can be shared. Primary keys enforce unique source identities. The pipeline checks for at least one line per order. A foreign key alone only checks the other direction.
-
-## 5. Analytical Queries
-
-The database supports questions such as:
-
-1. What is total revenue by month?
-2. Which products generate the highest revenue?
-3. What is the average order value?
-4. Which product categories perform best?
-5. Which customers have the highest total spending?
-6. How are orders distributed across different statuses?
-
-## 6. Implementation Notes
-
-The [CSV mapping and acceptance rules](data-dictionary.md) document every field.
-Monetary amounts use NUMERIC(12,2). Product price is a catalog reference, while
-line price captures the sale after discounts. Keep historical totals independent
-of catalog prices. Foreign keys prevent orphan rows. Separate indexes support
-joins by customer, order and product and filtering by order date.
-
-## Loading policy
-
-Use a dedicated empty database on first run. The loader creates absent objects,
-without migrating existing definitions. It takes a PostgreSQL transaction-level
-advisory lock to serialize cooperating runs. It compares up to 1,000 incoming
-keys at a time using SQLAlchemy Core. New rows are appended, exact matches are
-skipped and conflicting values or a changed set of lines for a stored order
-abort the entire transaction. Omitted orders remain in the database. This assumes
-immutable snapshots with stable identifiers. Corrections need separate review.
+[001](../sql/migrations/001_retail.sql) establishes the original four relations
+and indexes. [002](../sql/migrations/002_history.sql) adds lineage, status and
+refund events, and reporting views. Existing RetailPulse v1 installations can
+upgrade in place. Back up a persistent database before an upgrade. Append new
+files with a zero-padded sequence. Never edit an applied migration. A missing,
+reordered or changed version fails the run. Use `python -m retailpulse.migrations`
+to apply outstanding changes separately.

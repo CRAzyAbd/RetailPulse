@@ -1,101 +1,63 @@
-
-# RetailPulse — System Architecture
-
-## 1. Overview
-
-RetailPulse is designed as a modular batch data pipeline that transforms raw retail data into structured and analysis-ready information.
-
-The architecture separates ingestion, transformation, validation, database storage and analytical querying into independent stages.
-
-**Status:** Implemented as a Python batch command with PostgreSQL 16.
-
-## 2. High-Level Architecture
+# Batch architecture
 
 ```mermaid
-flowchart LR
-    A[Four source CSVs] --> B[Ingestion Layer]
-    B --> C[Raw Data Layer]
-    C --> D[Field checks]
-    D --> E[Normalization and relationship checks]
-    E --> F[PostgreSQL]
-    F --> G[SQL Analytics]
-    E --> H[Clean and rejected CSVs]
-    E --> I[JSON run report]
-    G --> J[CSV exports]
+flowchart TD
+    CSV[CSV delivery] --> Raw[Immutable input copy]
+    API[Paginated REST feed] --> JSON[Original JSON pages]
+    JSON --> Raw
+    Raw --> |Full snapshot| Frame[Pandas validation]
+    Frame --> Reject[Rejected CSVs with record numbers]
+    Frame --> Clean[Typed records and clean CSVs]
+    Clean --> Copy[PostgreSQL COPY]
+    Raw --> |Strict incremental feed| Stream[Streaming conversion]
+    Stream --> Copy
+    Copy --> Temp[Temporary staging tables]
+    Temp --> Verify[Key and relationship checks]
+    Verify --> Commit[(Business tables and batch ledger)]
+    Commit --> Views[Current orders and net units]
+    Views --> Export[Read-only SQL exports]
 ```
 
-## 3. Architecture Components
+## Two delivery modes
 
-| Component | Responsibility |
-|---|---|
-| Data Sources | Provide retail records through four CSV files |
-| Ingestion Layer | Check file presence and parse the snapshot |
-| Raw Data Layer | Copy source bytes before parsing |
-| Validation Layer | Check missing values, duplicates and invalid records |
-| Transformation Layer | Clean, standardize and transform records |
-| Database Layer | Store structured data in PostgreSQL |
-| Analytics Layer | Execute SQL queries for business insights |
+A snapshot provides a complete set of related records for that delivery.
+Pandas retains the input values for rejected rows while Python converts identifiers,
+dates and exact monetary values. A bad line can understate a basket, so the
+whole order is quarantined when its ID is known. A delivery with no complete
+orders fails. This mode holds the batch in memory.
 
-## 4. Processing Workflow
+A delta supplies only new or replayed entities. Streaming conversion feeds
+PostgreSQL without building a batch-sized DataFrame. Records can reference
+existing parents. Every row must pass. This keeps partial adjustments out of
+the ledger and lets PostgreSQL check duplicates across the full delivery.
 
-### Stage 1: Data Ingestion
-- Locate a complete batch in one folder.
-- Capture ingestion metadata.
-- Preserve raw input data.
+## Transaction boundary
 
-### Stage 2: Data Validation
-- Check required columns.
-- Reject missing required values during conversion.
-- Detect duplicate records.
-- Validate data types and identifiers.
+1. Save raw files, calculate SHA-256 hashes and allocate a unique run directory.
+2. Start a transaction, take an advisory lock shared by RetailPulse writers and
+   verify the migration history. Missing migrations run in order.
+3. Stream values with psycopg COPY into typed temporary tables. Check duplicate
+   keys, index the staging keys and collect planner statistics.
+4. Compare complete order line sets before insertion. Process parents first.
+   Identical records are skipped. Conflicting values, invalid references and
+   invalid histories abort the transaction.
+5. Commit the batch ledger and business records together. PostgreSQL drops the
+   staging tables at transaction end. A retry creates a new ledger entry and
+   preserves the original source_run on existing rows.
 
-### Stage 3: Data Transformation
-- Standardize field formats.
-- Parse calendar dates and convert prices to Decimal.
-- Clean inconsistent values.
-- Resolve references against accepted parents and quarantine incomplete orders.
+The advisory lock coordinates application writers only. Restrict other writers
+in a shared deployment. The source must remain stable during collection.
+Local files cannot participate in the database transaction. If a report write
+fails after commit, consult the ledger before retrying.
 
-### Stage 4: Database Loading
-- Connect to PostgreSQL.
-- Load records into relational tables.
-- Maintain primary and foreign key relationships.
-- Handle duplicate or previously loaded records.
+## Reporting
 
-### Stage 5: Analytical Processing
-- Execute SQL queries.
-- Generate sales and revenue summaries.
-- Analyze product and customer performance.
+A run creates `data/raw/<run-id>/` and `data/processed/<run-id>/report.json`.
+An early failure may leave only a report or a partial raw folder. The report
+distinguishes validated, failed and committed runs. For committed runs,
+read = valid + rejected and valid = loaded + unchanged. Duplicate counts
+overlap rejections. A failed delta has no committed row counts.
 
-## 5. Reliability Considerations
-
-The implementation uses
-
-- Python logging plus a JSON report per run.
-- Exception handling.
-- Database transactions.
-- Environment-based configuration.
-- Repeatable pipeline execution.
-- Automated validation tests.
-
-## 6. Future Extensions
-
-Potential extensions include:
-
-- Incremental data loading.
-- An optional REST source adapter.
-- Explicit migrations for future schema changes.
-- Pipeline orchestration.
-- Monitoring and performance optimization.
-
-## 7. Failure boundaries
-
-Each attempt creates a new output folder. The run report distinguishes validated,
-committed and failed runs. Read it before consuming files. A malformed file stops
-the batch, while bad records in parseable files are reported individually. No
-complete orders means no load. Output files and the database cannot commit
-atomically together. If a report write fails after commit, repeat the same batch
-and verify the unchanged counts. See [loading policy](database-schema.md).
-
-SQL exports use a separate read-only repeatable-read transaction. Every query
-sees the same committed database state. Discard a partial export if its command
-fails. Reports describe one input batch, while analytics cover the full database.
+Analytics use a separate read-only, repeatable-read transaction. All exports
+see one database snapshot, including previously committed batches. Never
+publish an incomplete export directory. See [operations](operations.md).

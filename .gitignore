@@ -42,3 +42,5 @@ data/processed/*
 !data/processed/.gitkeep
 *.egg-info/
 data/sample/
+
+.ruff_cache/

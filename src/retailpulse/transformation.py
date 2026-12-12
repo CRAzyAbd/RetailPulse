@@ -1,4 +1,5 @@
 """Convert one CSV field at a time, without coercing invalid values to defaults."""
+
 import re
 from datetime import date
 from decimal import Decimal
@@ -22,7 +23,7 @@ def convert(field: str, value: str):
         if not re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]{1,2})?", value):
             raise ValueError("expected non-negative price with up to two decimals")
         return Decimal(value)
-    if field in ("order_date", "created_at"):
+    if field in ("order_date", "created_at", "event_date", "refund_date"):
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
             raise ValueError("expected YYYY-MM-DD")
         return date.fromisoformat(value)

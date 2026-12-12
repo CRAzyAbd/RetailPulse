@@ -37,9 +37,9 @@ jobs:
         run: ./scripts/demo.sh
       - name: Reconcile first load and retry
         run: |
-          .venv/bin/python scripts/verify_demo.py
+          .venv/bin/python scripts/verify_demo.py --expect first-load
           .venv/bin/python -m retailpulse
-          .venv/bin/python scripts/verify_demo.py
+          .venv/bin/python scripts/verify_demo.py --expect retry
       - uses: actions/upload-artifact@v4
         with:
           name: retail-analytics-${{ github.run_id }}
@@ -48,8 +48,16 @@ jobs:
             data/processed/*/report.json
           if-no-files-found: error
           retention-days: 14
-      - name: Report failure
-        if: failure()
-        run: echo "::error::Retail batch failed. Inspect the first failed step before using today's exports."
       - if: always()
         run: docker compose down
+      - name: Report failure
+        if: failure()
+        env:
+          ALERT_URL: ${{ secrets.RETAILPULSE_ALERT_WEBHOOK }}
+        run: |
+          echo "::error::Retail batch failed. Inspect the first failed step before using today's exports."
+          if [[ -n "$ALERT_URL" ]]; then
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            curl --proto '=https' --fail --silent --show-error --max-time 15 \
+              --output /dev/null --json "{\"text\":\"RetailPulse batch failed. $url\"}" "$ALERT_URL"
+          fi

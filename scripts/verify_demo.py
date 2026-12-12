@@ -1,9 +1,11 @@
 """Read-only comparison of local demo artifacts with the committed examples."""
+
+import argparse
 import json
 import logging
 from pathlib import Path
 
-EXAMPLES = Path("docs/examples")
+EXAMPLES = Path("tests/fixtures")
 OUTPUT = Path("data/processed")
 
 
@@ -14,13 +16,15 @@ def latest(pattern: str) -> Path:
     return max(matches, key=lambda path: path.stat().st_mtime_ns)
 
 
-def verify() -> None:
+def verify(expect: str | None = None) -> None:
     report_path = latest("*/report.json")
     report = json.loads(report_path.read_text())
     if report["status"] != "committed":
         raise SystemExit(f"Latest run was not committed: {report_path}")
-    expected = [json.loads(path.read_text())["tables"]
-                for path in (EXAMPLES / "first-load.json", EXAMPLES / "retry.json")]
+    scenarios = [expect] if expect else ["first-load", "retry"]
+    expected = [
+        json.loads((EXAMPLES / f"{scenario}.json").read_text())["tables"] for scenario in scenarios
+    ]
     if report["tables"] not in expected:
         raise SystemExit(f"Unexpected demo counts in {report_path}")
     for table in report["tables"]:
@@ -41,4 +45,6 @@ def verify() -> None:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    verify()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--expect", choices=["first-load", "retry"])
+    verify(parser.parse_args().expect)

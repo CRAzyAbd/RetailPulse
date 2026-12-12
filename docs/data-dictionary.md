@@ -35,3 +35,25 @@ has a 10% discount rounded to cents (half even). Use line prices to measure sale
   invalid customer or any invalid line with a recognizable order ID. Reject lines
   for rejected or absent orders. An unreadable parent ID cannot identify an order.
   A duplicate copy of an otherwise valid line does not invalidate its order.
+
+## Incremental contract
+
+Use `--delta` for a nonempty subset of the four base files or either event file.
+The same headers, types and normalization apply. In this mode, a repeated key
+within a file, invalid value, unresolved reference or incomplete order fails
+the entire transaction. References may target earlier committed batches.
+An identical stored record is a safe replay. A changed value under the same
+key is a conflict. If orders are present, send their full line sets together.
+
+| File | Fields | Interpretation |
+|---|---|---|
+| order_status_events.csv | event_id, order_id, event_date, order_status | New completed or cancelled state |
+| refunds.csv | refund_id, order_item_id, refund_date, quantity | Units returned at the original sale price |
+
+Events cannot predate the original order. The greatest event ID breaks ties on
+the same date. Refunds require a completed order on the refund date, using its
+end-of-day state. Total returned units must not exceed purchased units.
+Rechecking prior refunds prevents a late cancellation from invalidating history.
+
+Snapshot mode expects exactly the four base files. Its duplicate and quarantine
+rules above do not apply to the strict incremental path.
