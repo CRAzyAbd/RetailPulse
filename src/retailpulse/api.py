@@ -31,6 +31,8 @@ def request_page(url: str, token: str | None) -> bytes:
     for attempt in range(3):
         try:
             with client.open(request, timeout=20) as response:
+                if response.status != 200:
+                    raise ValueError("Expected one complete HTTP 200 page")
                 payload = response.read(MAX_BYTES + 1)
                 if len(payload) > MAX_BYTES:
                     raise ValueError("API page exceeded 8 MiB")
@@ -46,6 +48,13 @@ def request_page(url: str, token: str | None) -> bytes:
     raise RuntimeError("API retry limit reached")
 
 
+def unique_fields(pairs: list[tuple]) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Repeated JSON field")
+    return obj
+
+
 def fetch(endpoint: str, folder: Path) -> None:
     parts = urlsplit(endpoint)
     local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
@@ -54,6 +63,8 @@ def fetch(endpoint: str, folder: Path) -> None:
     if parts.scheme != "https" and not (local and parts.scheme == "http"):
         raise ValueError("API requires HTTPS outside loopback")
     token = os.getenv("RETAILPULSE_API_TOKEN") if parts.scheme == "https" else None
+    if token and os.getenv("RETAILPULSE_API_ENDPOINT") != endpoint:
+        raise ValueError("Authenticated requests require an exact RETAILPULSE_API_ENDPOINT match")
     pages = folder / "pages"
     pages.mkdir(parents=True)
     cursor = None
@@ -64,7 +75,7 @@ def fetch(endpoint: str, folder: Path) -> None:
             query = "?" + urlencode({"cursor": cursor}) if cursor else ""
             payload = request_page(endpoint + query, token)
             (pages / f"{number:05d}.json").write_bytes(payload)
-            page = json.loads(payload, parse_float=Decimal)
+            page = json.loads(payload, parse_float=Decimal, object_pairs_hook=unique_fields)
             if not isinstance(page, dict) or not isinstance(page.get("tables"), dict):
                 raise ValueError(f"Expected tables object on page {number}")
             for name, rows in page["tables"].items():

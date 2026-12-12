@@ -1,21 +1,33 @@
 # Batch architecture
 
 ```mermaid
-flowchart TD
-    CSV[CSV delivery] --> Raw[Immutable input copy]
-    API[Paginated REST feed] --> JSON[Original JSON pages]
-    JSON --> Raw
-    Raw --> |Full snapshot| Frame[Pandas validation]
-    Frame --> Reject[Rejected CSVs with record numbers]
-    Frame --> Clean[Typed records and clean CSVs]
-    Clean --> Copy[PostgreSQL COPY]
-    Raw --> |Strict incremental feed| Stream[Streaming conversion]
-    Stream --> Copy
-    Copy --> Temp[Temporary staging tables]
-    Temp --> Verify[Key and relationship checks]
-    Verify --> Commit[(Business tables and batch ledger)]
-    Commit --> Views[Current orders and net units]
-    Views --> Export[Read-only SQL exports]
+flowchart TB
+    subgraph Capture
+      A[CSV batch] --> C[Raw CSV and SHA-256]
+      B[Cursor-paginated GET] --> P[Original JSON pages]
+      P --> C
+    end
+    subgraph Validation
+      C -->|Snapshot| S[Pandas and typed conversions]
+      S --> R[Rejected rows with reasons]
+      S --> T[Clean rows]
+      C -->|Delta| L[Strict row stream]
+    end
+    subgraph Transaction
+      T --> M[Temporary tables via COPY]
+      L --> M
+      M --> V[Business keys and time windows]
+      V --> W[(Sales, events and lineage)]
+      W --> Q[Fact and revenue assertions]
+      Q -->|Pass| Z[Commit]
+      Q -->|Failure| X[Rollback]
+    end
+    Z --> D[Read-only SQL exports]
+    Z --> E[Run report]
+    X --> E
+    style W fill:#15385c,color:#fff,stroke:#15385c
+    style Z fill:#ddf5ed,color:#154538,stroke:#248363
+    style X fill:#ffede9,color:#732b25,stroke:#c46859
 ```
 
 ## Two delivery modes
@@ -41,7 +53,8 @@ the ledger and lets PostgreSQL check duplicates across the full delivery.
 4. Compare complete order line sets before insertion. Process parents first.
    Identical records are skipped. Conflicting values, invalid references and
    invalid histories abort the transaction.
-5. Commit the batch ledger and business records together. PostgreSQL drops the
+5. Reconcile the warehouse facts to completed lines and refunds.
+6. Commit the batch ledger and business records together. PostgreSQL drops the
    staging tables at transaction end. A retry creates a new ledger entry and
    preserves the original source_run on existing rows.
 

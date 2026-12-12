@@ -44,3 +44,4 @@ data/processed/*
 data/sample/
 
 .ruff_cache/
+data/backups/

@@ -3,16 +3,16 @@
 [![CI](https://github.com/CRAzyAbd/RetailPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/CRAzyAbd/RetailPulse/actions/workflows/ci.yml)
 [![Daily retail batch](https://github.com/CRAzyAbd/RetailPulse/actions/workflows/sales.yml/badge.svg)](https://github.com/CRAzyAbd/RetailPulse/actions/workflows/sales.yml)
 
-RetailPulse turns CSV deliveries and paginated REST feeds into reconciled
-PostgreSQL sales reports. It preserves the original records, quarantines
-incomplete orders and accounts for refunds and cancellations without rewriting
-the original sale.
+RetailPulse ingests retail sales from CSV and REST, validates complete baskets
+and reconciles PostgreSQL reports against source transactions. A sales star
+tracks refunds, cancellations and historical product categories. A separate
+import processes 541,909 real UK invoice lines from UCI Online Retail.
 
 **Python · Pandas · SQLAlchemy · psycopg · PostgreSQL 16 · Docker Compose · GitHub Actions**
 
 [Architecture](docs/architecture.md) · [Data contract](docs/data-dictionary.md) ·
 [REST API](docs/rest-api.md) · [Database model](docs/database-schema.md) ·
-[Operations](docs/operations.md)
+[Operations](docs/operations.md) · [Release audit](docs/audit.md)
 
 ## Run the demo
 
@@ -36,16 +36,24 @@ on first setup.
 ## Pipeline
 
 ```mermaid
-flowchart LR
-    A[CSV or REST] --> B[Raw files and hashes]
-    B --> C[Snapshot validation]
-    C --> D[Quarantine]
-    C --> F[PostgreSQL COPY]
-    B --> E[Streaming delta]
-    E --> F
-    F --> G[Staging and integrity checks]
-    G --> H[(Sales and event history)]
-    H --> I[SQL reports]
+flowchart TB
+  A[CSV snapshots] --> D[Quality checks]
+  B[REST pages] --> D
+  C[Incremental feeds] --> E[PostgreSQL COPY]
+  D --> E
+  D --> Q[Quarantine]
+  E --> F[(Orders and event history)]
+  F --> G[Sales star · USD]
+  G --> H[Monthly and category marts]
+  I[UCI Online Retail] --> J[(UK invoice lines · GBP)]
+  J --> K[UK monthly activity]
+  classDef input fill:#edf4ff,stroke:#5883ba,color:#123560
+  classDef store fill:#123560,stroke:#123560,color:#ffffff
+  classDef report fill:#dcf6ee,stroke:#269776,color:#134536
+  class A,B,C,I input
+  class F,J store
+  class H,K report
+  style Q fill:#fff3dc,stroke:#c48625,color:#6b4408
 ```
 
 | Mode | Input | Failure policy |
@@ -55,8 +63,22 @@ flowchart LR
 
 Each successful transaction records file hashes and insert counts in
 `batch_runs`. Existing keys must match stored values. Replayed records retain
-their original lineage. Status changes and returns use separate event IDs.
+their original lineage. Status changes, returns and Type 2 product versions use separate event IDs.
 The [SQL checks](sql) also protect against incomplete baskets and excess refunds.
+
+## Real retail dataset
+
+[UCI Online Retail](docs/online-retail.md) is optional. After setup, load the
+checksum-verified workbook and query the GBP mart.
+
+```bash
+.venv/bin/python -m retailpulse.uci
+docker compose exec -T db psql -U retailpulse -d retailpulse \
+  -c 'SELECT * FROM mart.uk_monthly_activity ORDER BY month_start'
+```
+
+The UK mart retains credits and unidentified customers. The fixed sample below
+is independent and uses USD. Both imports can coexist in the same database.
 
 ## Verified sample results
 
@@ -101,6 +123,7 @@ python -m retailpulse --source data/sample --validate-only
 python -m retailpulse --source /path/to/delivery --delta
 python -m retailpulse --api-url "$FEED_URL" --validate-only
 python -m retailpulse.analytics
+python -m retailpulse.quality
 ```
 
 ## Verification and scale
@@ -119,14 +142,14 @@ deliveries and reconciliation of PostgreSQL results against Python Decimal total
 The opt-in [scale test](tests/integration/scale.py) streams 100,000 orders
 and 1,000,000 lines for one shopper and one product. In one Linux run with
 Python 3.12 and PostgreSQL 16, the initial load inserted 1,100,002 records
-in 72.44 seconds. Replay took 18.03 seconds and inserted zero. Peak Python
-process memory was 98.9 MiB, excluding PostgreSQL and Docker. Timings exclude
+in 76.01 seconds. Replay took 24.15 seconds and inserted zero. Peak Python
+process memory was 98.8 MiB, excluding PostgreSQL and Docker. Timings exclude
 data generation and container startup and will vary by machine.
 
 ## Scope
 
 The snapshot path holds the batch in memory. Use strict deltas for large
-deliveries. The model assumes one currency and unit-based refunds. It does
+deliveries. The sales model uses USD and unit-based refunds. The UCI source stays in GBP. It does
 not calculate taxes, shipping or margins. This repository includes a hosted
 synthetic batch and a persistent local deployment. Backup, retention and
 access controls for real customer data remain deployment responsibilities.

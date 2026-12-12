@@ -3,7 +3,9 @@
 The client issues a GET to a configured endpoint. The first request omits
 the cursor. Subsequent requests use `?cursor=<encoded-value>` on the same endpoint.
 Use HTTPS, no URL credentials, query or fragment. Local HTTP is allowed only on
-loopback for testing. A bearer token is optional and only sent over HTTPS.
+loopback for testing. For an optional bearer token, set RETAILPULSE_API_TOKEN and set
+RETAILPULSE_API_ENDPOINT to the exact HTTPS endpoint. A mismatched URL fails
+before transmission.
 Redirects are disabled.
 
 ```bash

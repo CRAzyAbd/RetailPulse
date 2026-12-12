@@ -9,6 +9,7 @@ from sqlalchemy import Connection, Engine, text
 
 from .contract import DELTA_COLUMNS
 from .migrations import migrate
+from .quality import assert_quality
 
 
 def stage(conn: Connection, name: str, rows: Iterable[dict]) -> int:
@@ -92,6 +93,7 @@ def load(
             problem = conn.exec_driver_sql(Path("sql/check_history.sql").read_text()).first()
             if problem:
                 raise ValueError(f"order_id={problem.order_id}: {problem.reason}")
+        assert_quality(conn)
         conn.execute(
             text("""
             UPDATE batch_runs SET inserted = CAST(:counts AS jsonb) WHERE run_id = :id

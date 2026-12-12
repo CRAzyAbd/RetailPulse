@@ -5,6 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "retailpulse"
 version = "1.0.0"
+description = "Retail ETL with PostgreSQL COPY, historical dimensions and audited sales marts"
+keywords = ["data-engineering", "postgresql", "etl", "retail-analytics", "dimensional-modeling"]
+readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dynamic = ["dependencies"]
 
@@ -19,3 +22,6 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
+
+[project.urls]
+Repository = "https://github.com/CRAzyAbd/RetailPulse"

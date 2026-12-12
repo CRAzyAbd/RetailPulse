@@ -26,7 +26,7 @@ def test_upgrade_replay_and_late_events(tmp_path, engine):
         """)
         migrate(conn)
         migrate(conn)
-        assert conn.scalar(text("SELECT count(*) FROM schema_migrations")) == 2
+        assert conn.scalar(text("SELECT count(*) FROM schema_migrations")) == 5
         assert conn.scalar(text("SELECT product_name FROM products")) == "Cup"
 
     def submit(name, **feeds):

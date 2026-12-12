@@ -38,7 +38,7 @@ has a 10% discount rounded to cents (half even). Use line prices to measure sale
 
 ## Incremental contract
 
-Use `--delta` for a nonempty subset of the four base files or either event file.
+Use `--delta` for a nonempty subset of the four base files or any event file.
 The same headers, types and normalization apply. In this mode, a repeated key
 within a file, invalid value, unresolved reference or incomplete order fails
 the entire transaction. References may target earlier committed batches.
@@ -57,3 +57,20 @@ Rechecking prior refunds prevents a late cancellation from invalidating history.
 
 Snapshot mode expects exactly the four base files. Its duplicate and quarantine
 rules above do not apply to the strict incremental path.
+
+## Historical product versions
+
+A delta can contain `product_changes.csv` with these required columns.
+
+```csv
+change_id,product_id,effective_date,product_name,category,unit_price
+901,1,2025-01-01,Lamp 1,Lighting,25.00
+```
+
+Each change is a full version of an existing product. The source assigns
+a positive change ID. At most one change is allowed per product per calendar
+day. Backfills are allowed. The new label and catalog price apply from the
+effective day through the day before the next change. Existing sales retain
+their original line price. See [the dimensional model](database-schema.md).
+
+The [UCI import](online-retail.md) has its own GBP contract and runs independently.

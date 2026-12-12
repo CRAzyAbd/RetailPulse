@@ -93,6 +93,22 @@ def test_endpoint_rules(tmp_path, url):
 
 
 def test_cursor_cycle(tmp_path, monkeypatch):
+    monkeypatch.delenv("RETAILPULSE_API_TOKEN", raising=False)
     monkeypatch.setattr(api, "request_page", lambda *_: b'{"tables": {}, "next_cursor": "a"}')
     with pytest.raises(ValueError, match="repeated"):
         api.fetch("https://example.com", tmp_path)
+
+
+def test_endpoint_bound_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("RETAILPULSE_API_TOKEN", "test-token")
+    monkeypatch.setenv("RETAILPULSE_API_ENDPOINT", "https://example.com/feed")
+    with pytest.raises(ValueError, match="exact"):
+        api.fetch("https://example.com/other", tmp_path)
+
+    def respond(url, token):
+        assert token == "test-token"
+        return b'{"tables": {}, "tables": {}}'
+
+    monkeypatch.setattr(api, "request_page", respond)
+    with pytest.raises(ValueError, match="Repeated"):
+        api.fetch("https://example.com/feed", tmp_path)
