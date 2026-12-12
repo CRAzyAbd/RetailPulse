@@ -25,3 +25,11 @@ quoting before Pandas creates named columns. All fields start as text, including
 literal "NA" and identifiers with leading zeros. Structural faults stop a batch.
 The four source files are copied into a new raw directory before parsing.
 Check `python -m pytest tests/unit/test_ingestion.py`. Value checks come next.
+
+## 4. Cleaning and validation
+
+Follow one row from `transformation.convert` to `validation.validate`. Decimal
+preserves cents. Dictionaries link record numbers to converted rows or rejection
+reasons, while sets make parent lookups fast. Verify with
+`python -m pytest tests/unit/test_validation.py`. Order 10003 illustrates why
+validating individual lines alone can produce misleading totals. Storage comes next.

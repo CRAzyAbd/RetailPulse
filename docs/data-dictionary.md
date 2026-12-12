@@ -16,3 +16,22 @@ The Python 3.12 example contains 1,002 customer rows, 201 product rows,
 10,003 order rows and 29,813 lines. These include two exact duplicates and
 intentional bad records. Every twentieth baseline order is cancelled. Every seventh
 has a 10% discount rounded to cents (half even). Use line prices to measure sales.
+
+## Acceptance rules
+
+- All fields are required. Column order is flexible. Missing, extra or duplicate
+  headers, invalid encoding, broken quoting, null bytes, empty files and wrong row
+  widths stop a run. Rows are numbered as CSV records, starting at 2 after the header.
+- Strip outer whitespace, collapse whitespace in names and categories, title-case
+  categories, lowercase emails and statuses. Email syntax is checked approximately.
+  Email is a contact field and can be shared by several customers.
+- IDs are positive PostgreSQL BIGINTs of at most 19 digits. Quantity is a positive
+  INTEGER. Money allows 1–10 whole digits and at most two fractional digits.
+  Dates must be valid YYYY-MM-DD. Status is completed or cancelled.
+- For one ID, keep the first of equivalent normalized rows. Reject every version
+  if values disagree or a version fails field checks. Duplicate counts measure
+  repeated parseable keys beyond the first. They overlap with rejection counts.
+- References must resolve inside this batch. Reject orders with no lines, an
+  invalid customer or any invalid line with a recognizable order ID. Reject lines
+  for rejected or absent orders. An unreadable parent ID cannot identify an order.
+  A duplicate copy of an otherwise valid line does not invalidate its order.
