@@ -17,3 +17,11 @@ Run `python -m retailpulse.sample` once in a fresh checkout. Inspect
 The local random generator makes bugs repeatable. Exclusive writes protect existing
 files. `python -m pytest tests/unit/test_sample.py` compares two copies byte for
 byte. The next step is to protect the inputs before parsing.
+
+## 3. Ingestion
+
+Compare `contract.py` with `ingestion.py`. The CSV reader checks row widths and
+quoting before Pandas creates named columns. All fields start as text, including
+literal "NA" and identifiers with leading zeros. Structural faults stop a batch.
+The four source files are copied into a new raw directory before parsing.
+Check `python -m pytest tests/unit/test_ingestion.py`. Value checks come next.

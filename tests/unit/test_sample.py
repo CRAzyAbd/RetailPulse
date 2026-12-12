@@ -1,6 +1,7 @@
 import pytest
 
-from retailpulse.sample import COLUMNS, generate
+from retailpulse.contract import COLUMNS
+from retailpulse.sample import generate
 
 
 def test_repeatable_sample(tmp_path):
