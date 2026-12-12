@@ -81,3 +81,12 @@ Read `test_end_to_end.py` for reconciliation: compute revenue from the clean
 CSVs in Python, compare all ten query outputs with the saved examples, and check
 that cancelled sales do not fill a missing month. The next step is a persistent
 local development database.
+
+## 10. Local development
+
+Read `scripts/demo.sh` before running `./scripts/demo.sh`. It uses the project
+virtual environment, generates a random password on first use and waits for
+PostgreSQL on loopback. Inspect `docker compose ps`. Run `docker compose down`
+and `docker compose up -d --wait`, then rerun the pipeline. Zero new rows
+illustrate how a named volume survives container replacement. Keep the same
+password for that volume. The next step documents setup and operating limits.
