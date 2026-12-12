@@ -33,3 +33,11 @@ preserves cents. Dictionaries link record numbers to converted rows or rejection
 reasons, while sets make parent lookups fast. Verify with
 `python -m pytest tests/unit/test_validation.py`. Order 10003 illustrates why
 validating individual lines alone can produce misleading totals. Storage comes next.
+
+## 5. Relational integrity
+
+Read [the ER diagram](database-schema.md) alongside `sql/schema.sql`.
+Primary keys identify records and foreign keys protect relationships even when
+Python is bypassed. After the demo runs, inspect constraints with
+`docker compose exec db psql -U retailpulse -d retailpulse -c '\d order_items'`.
+Next, insert the parents before their children in a single transaction.

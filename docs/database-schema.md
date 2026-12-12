@@ -3,16 +3,16 @@
 
 ## 1. Overview
 
-This document describes the proposed relational database design for RetailPulse.
+This document describes the relational database design for RetailPulse.
 
-The initial database is planned around four primary entities:
+The initial database uses four primary entities:
 
 1. Customers
 2. Orders
 3. Products
 4. Order Items
 
-**Status:** Proposed schema. Not yet implemented or tested.
+**Status:** Schema tested on PostgreSQL 16. See [schema.sql](../sql/schema.sql).
 
 ## 2. Entity Relationship Diagram
 
@@ -24,22 +24,22 @@ erDiagram
 
     CUSTOMERS {
         bigint customer_id PK
-        varchar customer_name
-        varchar email
-        timestamp created_at
+        text customer_name
+        text email
+        date created_at
     }
 
     ORDERS {
         bigint order_id PK
         bigint customer_id FK
-        timestamp order_date
-        varchar order_status
+        date order_date
+        text order_status
     }
 
     PRODUCTS {
         bigint product_id PK
-        varchar product_name
-        varchar category
+        text product_name
+        text category
         numeric unit_price
     }
 
@@ -68,7 +68,7 @@ Stores the products, quantities and transaction-time prices associated with each
 
 ## 4. Data Integrity Rules
 
-The proposed schema will enforce:
+The proposed schema enforces:
 
 - Unique primary keys.
 - Valid foreign key relationships.
@@ -77,11 +77,11 @@ The proposed schema will enforce:
 - Required identifiers and order dates.
 - Appropriate nullability constraints.
 
-Email uniqueness will depend on the characteristics of the selected dataset.
+Email can be shared. Primary keys enforce unique source identities. The pipeline checks for at least one line per order. A foreign key alone only checks the other direction.
 
-## 5. Planned Analytical Queries
+## 5. Analytical Queries
 
-The database should support questions such as:
+The database supports questions such as:
 
 1. What is total revenue by month?
 2. Which products generate the highest revenue?
@@ -92,6 +92,8 @@ The database should support questions such as:
 
 ## 6. Implementation Notes
 
-The final database design will be aligned with the selected dataset.
-
-Source-to-target mappings, constraints, assumptions and data-quality rules will be documented during implementation.
+The [CSV mapping and acceptance rules](data-dictionary.md) document every field.
+Monetary amounts use NUMERIC(12,2). Product price is a catalog reference, while
+line price captures the sale after discounts. Keep historical totals independent
+of catalog prices. Foreign keys prevent orphan rows. Separate indexes support
+joins by customer, order and product and filtering by order date.
